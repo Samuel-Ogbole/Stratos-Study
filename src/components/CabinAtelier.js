@@ -4,7 +4,6 @@ import {
   getItemsByCategory,
   getCabinItem
 } from '../data/cabinCatalog.js';
-import { renderJetCabinSVG } from './JetCabin.js';
 
 export function renderCabinAtelier(state) {
   const activeCat = state.ui.atelierCategory;
@@ -18,8 +17,8 @@ export function renderCabinAtelier(state) {
       <section class="atelier-showcase card">
         <div class="showcase-header">
           <div>
-            <h2 class="section-title">Private Jet Cabin Atelier</h2>
-            <p class="section-sub">Spend your earned Air Miles to bespoke-tailor your aircraft interior. Click any locked item to preview it live.</p>
+            <h2 class="section-title">3D Private Jet Cabin Atelier</h2>
+            <p class="section-sub">Drag to look around your 3D jet salon. Spend earned Air Miles to customize every surface, desk, amenity, and pet companion.</p>
           </div>
           <div class="collection-meter">
             <span class="t-label">Interior Unlocked</span>
@@ -28,16 +27,7 @@ export function renderCabinAtelier(state) {
         </div>
 
         <div class="cabin-preview-frame">
-          ${renderJetCabinSVG({
-            equipped: state.equipped,
-            previewItemId: state.ui.previewItemId,
-            skyPreset: state.ui.skyPreset,
-            flightProgress: state.activeFlight
-              ? state.activeFlight.elapsedSeconds / state.activeFlight.totalSeconds
-              : 0.35,
-            isFlying: Boolean(state.activeFlight),
-            activeFlight: state.activeFlight
-          })}
+          <div id="cabin-3d-host" class="viewport-3d cabin-3d-host" aria-label="Interactive 3D Private Jet Cabin"></div>
           ${
             previewItem
               ? `

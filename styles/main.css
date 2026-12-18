@@ -294,7 +294,152 @@ button, input, select {
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(148, 163, 184, 0.16);
-  background: #070C17;
+  background: radial-gradient(circle at 50% 45%, #101E35 0%, #060B15 78%);
+}
+
+/* ---------- 3D WEBGL VIEWPORTS ---------- */
+.viewport-3d {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.viewport-3d:active {
+  cursor: grabbing;
+}
+
+.globe-3d-host {
+  height: 455px;
+  background: radial-gradient(circle at 50% 45%, #10203A 0%, #050914 78%);
+}
+
+.cabin-3d-host {
+  height: 465px;
+  background: #070B14;
+}
+
+.webgl-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.globe-labels-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.globe-pin-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin-left: 8px;
+  margin-top: -12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #CBD5E1;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  white-space: nowrap;
+}
+
+.globe-pin-label:hover {
+  border-color: var(--gold-bright);
+  color: #FFFFFF;
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.globe-pin-label .gp-code {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+}
+
+.globe-pin-label .gp-city {
+  display: none;
+}
+
+.globe-pin-label.is-origin {
+  background: rgba(14, 42, 68, 0.92);
+  border-color: var(--sky);
+  color: #E0F2FE;
+  font-size: 11px;
+  padding: 3px 9px;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+}
+
+.globe-pin-label.is-dest {
+  background: rgba(58, 42, 16, 0.92);
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+  font-size: 11px;
+  padding: 3px 9px;
+  box-shadow: 0 4px 14px rgba(212, 163, 89, 0.35);
+}
+
+.globe-pin-label.is-visited {
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #A7F3D0;
+}
+
+.globe-pin-label.is-origin .gp-city,
+.globe-pin-label.is-dest .gp-city {
+  display: inline;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.globe-controls-hud,
+.cabin-controls-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 12;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.globe-controls-hud > *,
+.cabin-controls-hud > * {
+  pointer-events: auto;
+}
+
+.globe-hint {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  backdrop-filter: blur(8px);
+}
+
+.cabin-cam-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  backdrop-filter: blur(8px);
 }
 
 .world-map-svg {

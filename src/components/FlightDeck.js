@@ -12,10 +12,8 @@ import {
   formatMinutes,
   formatCountdown
 } from '../data/airports.js';
-import { renderWorldMapSVG } from './WorldMap.js';
-import { renderJetCabinSVG } from './JetCabin.js';
 
-function getFlightPhase(progress) {
+export function getFlightPhase(progress) {
   if (progress < 0.08) return { label: 'Takeoff & Climb', altFactor: progress / 0.08 };
   if (progress < 0.88) return { label: 'Cruising Altitude', altFactor: 1 };
   return { label: 'Final Approach', altFactor: Math.max(0.08, (1 - progress) / 0.12) };
@@ -56,10 +54,10 @@ function renderActiveFlightDeck(state) {
 
           <div class="segmented-control" role="tablist" aria-label="In-flight view mode">
             <button class="seg-btn ${viewMode === 'map' ? 'active' : ''}" data-action="set-inflight-view" data-view="map">
-              Flight Radar
+              3D Flight Globe
             </button>
             <button class="seg-btn ${viewMode === 'cabin' ? 'active' : ''}" data-action="set-inflight-view" data-view="cabin">
-              Private Cabin
+              3D Private Cabin
             </button>
           </div>
         </div>
@@ -67,22 +65,10 @@ function renderActiveFlightDeck(state) {
         <div class="stage-viewport">
           ${
             viewMode === 'map'
-              ? renderWorldMapSVG({
-                  originCode: flight.originCode,
-                  destinationCode: flight.destinationCode,
-                  visitedAirports: state.visitedAirports,
-                  progress,
-                  isFlying: true
-                })
+              ? `<div id="globe-3d-host" class="viewport-3d globe-3d-host" aria-label="Interactive 3D Flight Globe"></div>`
               : `
                 <div class="cabin-stage-wrap">
-                  ${renderJetCabinSVG({
-                    equipped: state.equipped,
-                    skyPreset: state.ui.skyPreset,
-                    flightProgress: progress,
-                    isFlying: true,
-                    activeFlight: flight
-                  })}
+                  <div id="cabin-3d-host" class="viewport-3d cabin-3d-host" aria-label="Interactive 3D Private Jet Cabin"></div>
                   <div class="sky-preset-bar">
                     <span class="sky-label">Window Sky:</span>
                     ${['auto', 'day', 'golden', 'night', 'aurora']
@@ -104,19 +90,19 @@ function renderActiveFlightDeck(state) {
         <div class="telemetry-strip">
           <div class="telemetry-cell">
             <span class="t-label">Flight Phase</span>
-            <span class="t-val gold">${phase.label}</span>
+            <span class="t-val gold" data-live="phase">${phase.label}</span>
           </div>
           <div class="telemetry-cell">
             <span class="t-label">Altitude</span>
-            <span class="t-val mono">${currentAlt.toLocaleString()} ft</span>
+            <span class="t-val mono" data-live="altitude">${currentAlt.toLocaleString()} ft</span>
           </div>
           <div class="telemetry-cell">
             <span class="t-label">Ground Speed</span>
-            <span class="t-val mono">${groundSpeedKts} kts (M${mach.mach})</span>
+            <span class="t-val mono" data-live="ground-speed">${groundSpeedKts} kts (M${mach.mach})</span>
           </div>
           <div class="telemetry-cell">
             <span class="t-label">Distance Covered</span>
-            <span class="t-val mono">${Math.round(flight.distanceNM * progress).toLocaleString()} / ${flight.distanceNM.toLocaleString()} NM</span>
+            <span class="t-val mono" data-live="distance">${Math.round(flight.distanceNM * progress).toLocaleString()} / ${flight.distanceNM.toLocaleString()} NM</span>
           </div>
         </div>
       </div>
@@ -135,13 +121,13 @@ function renderActiveFlightDeck(state) {
 
         <div class="timer-display-block">
           <span class="timer-kicker">${flight.paused ? 'HOLDING PATTERN (PAUSED)' : 'TIME TO TOUCHDOWN'}</span>
-          <div class="countdown-clock mono">${formatCountdown(remainingSec)}</div>
+          <div class="countdown-clock mono" data-live="countdown">${formatCountdown(remainingSec)}</div>
           <div class="progress-track">
-            <div class="progress-fill" style="width:${(progress * 100).toFixed(2)}%"></div>
+            <div class="progress-fill" data-live="progress-fill" style="width:${(progress * 100).toFixed(2)}%"></div>
           </div>
           <div class="progress-endpoints mono">
             <span>${origin.code}</span>
-            <span>${Math.round(progress * 100)}% Complete</span>
+            <span data-live="progress-pct">${Math.round(progress * 100)}% Complete</span>
             <span>${dest.code}</span>
           </div>
         </div>
@@ -237,8 +223,8 @@ function renderPlannerFlightDeck(state) {
       <section class="map-column card">
         <div class="map-header">
           <div>
-            <h2 class="section-title">Global Flight Dispatch</h2>
-            <p class="section-sub">Click any city on the radar to set your destination — route distance scales cleanly up to a 4-hour focus block.</p>
+            <h2 class="section-title">3D Global Flight Dispatch</h2>
+            <p class="section-sub">Spin the 3D globe and click any hub to set your destination — route distance scales cleanly up to a 4-hour focus block.</p>
           </div>
           <div class="route-stats-chips">
             <div class="stat-chip">
@@ -257,13 +243,7 @@ function renderPlannerFlightDeck(state) {
         </div>
 
         <div class="map-canvas-wrap">
-          ${renderWorldMapSVG({
-            originCode,
-            destinationCode,
-            visitedAirports: state.visitedAirports,
-            progress: 0,
-            isFlying: false
-          })}
+          <div id="globe-3d-host" class="viewport-3d globe-3d-host" aria-label="Interactive 3D Flight Globe"></div>
           <div class="map-legend">
             <span><i class="dot dot-origin"></i> Departure</span>
             <span><i class="dot dot-dest"></i> Destination</span>

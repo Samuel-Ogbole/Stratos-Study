@@ -1,12 +1,15 @@
 import { store } from './state/store.js';
 import { soundEngine } from './audio/soundEngine.js';
-import { renderFlightDeck } from './components/FlightDeck.js';
+import { renderFlightDeck, getFlightPhase } from './components/FlightDeck.js';
 import { renderCabinAtelier } from './components/CabinAtelier.js';
 import { renderPassportLogbook } from './components/PassportLogbook.js';
+import { globe3D } from './renderers/Globe3D.js';
+import { cabin3D } from './renderers/Cabin3D.js';
 import {
   getAirportByCode,
   calculateDistanceNM,
   scaleRouteToStudyMinutes,
+  computeMachProfile,
   formatMinutes,
   formatCountdown
 } from './data/airports.js';
@@ -129,7 +132,7 @@ function renderHeader(state) {
     ? `<button class="inflight-nav-pill" data-action="nav-tab" data-tab="flight-deck">
          <span class="live-dot"></span>
          <span class="mono">${state.activeFlight.originCode}→${state.activeFlight.destinationCode}</span>
-         <span class="mono">${formatCountdown(state.activeFlight.totalSeconds - state.activeFlight.elapsedSeconds)}</span>
+         <span class="mono" data-live="nav-countdown">${formatCountdown(state.activeFlight.totalSeconds - state.activeFlight.elapsedSeconds)}</span>
        </button>`
     : '';
 
@@ -167,6 +170,109 @@ function renderHeader(state) {
   `;
 }
 
+function sync3DStages(state) {
+  const globeHost = document.getElementById('globe-3d-host');
+  const cabinHost = document.getElementById('cabin-3d-host');
+
+  if (globeHost) {
+    globe3D.mount(globeHost, {
+      onSelectAirport: code => {
+        if (store.state.activeFlight) return;
+        if (code && code !== store.state.planner.originCode) {
+          store.setRoute(store.state.planner.originCode, code);
+          const ap = getAirportByCode(code);
+          showToast(`Destination set to ${ap.city} (${ap.code})`, 'info');
+        } else if (code === store.state.planner.originCode) {
+          showToast('That is your current departure airport.', 'info');
+        }
+      }
+    });
+
+    const isFlying = Boolean(state.activeFlight);
+    const originCode = isFlying ? state.activeFlight.originCode : state.planner.originCode;
+    const destinationCode = isFlying ? state.activeFlight.destinationCode : state.planner.destinationCode;
+    const progress = isFlying ? state.activeFlight.elapsedSeconds / state.activeFlight.totalSeconds : 0;
+
+    globe3D.syncState({
+      originCode,
+      destinationCode,
+      visitedAirports: state.visitedAirports,
+      progress,
+      isFlying
+    });
+  } else {
+    globe3D.unmount();
+  }
+
+  if (cabinHost) {
+    cabin3D.mount(cabinHost);
+    cabin3D.syncState({
+      equipped: state.equipped,
+      previewItemId: state.ui.activeTab === 'cabin' ? state.ui.previewItemId : null,
+      skyPreset: state.ui.skyPreset,
+      flightProgress: state.activeFlight
+        ? state.activeFlight.elapsedSeconds / state.activeFlight.totalSeconds
+        : 0.35,
+      isFlying: Boolean(state.activeFlight),
+      activeFlight: state.activeFlight
+    });
+  } else {
+    cabin3D.unmount();
+  }
+}
+
+function updateLiveFlightHUD(state) {
+  const flight = state.activeFlight;
+  if (!flight) return;
+
+  const progress = Math.min(1, flight.elapsedSeconds / flight.totalSeconds);
+  const remainingSec = Math.max(0, flight.totalSeconds - flight.elapsedSeconds);
+  const countdownStr = formatCountdown(remainingSec);
+  const phase = getFlightPhase(progress);
+  const mach = computeMachProfile(flight.distanceNM, flight.studyMinutes);
+  const currentAlt = Math.round(mach.cruiseAltitudeFt * phase.altFactor);
+  const groundSpeedKts = Math.round(Number(mach.mach) * 575 * (0.65 + 0.35 * phase.altFactor));
+
+  document.title = `${countdownStr} • ${flight.originCode}→${flight.destinationCode} | STRATOS`;
+
+  const setTxt = (key, val) => {
+    const el = appEl.querySelector(`[data-live="${key}"]`);
+    if (el) el.textContent = val;
+  };
+
+  setTxt('countdown', countdownStr);
+  setTxt('nav-countdown', countdownStr);
+  setTxt('progress-pct', `${Math.round(progress * 100)}% Complete`);
+  setTxt('phase', phase.label);
+  setTxt('altitude', `${currentAlt.toLocaleString()} ft`);
+  setTxt('ground-speed', `${groundSpeedKts} kts (M${mach.mach})`);
+  setTxt('distance', `${Math.round(flight.distanceNM * progress).toLocaleString()} / ${flight.distanceNM.toLocaleString()} NM`);
+
+  const fillEl = appEl.querySelector('[data-live="progress-fill"]');
+  if (fillEl) fillEl.style.width = `${(progress * 100).toFixed(2)}%`;
+
+  // Sync live 3D progress smoothly without recreating WebGL DOM
+  if (document.getElementById('globe-3d-host')) {
+    globe3D.syncState({
+      originCode: flight.originCode,
+      destinationCode: flight.destinationCode,
+      visitedAirports: state.visitedAirports,
+      progress,
+      isFlying: true
+    });
+  }
+  if (document.getElementById('cabin-3d-host')) {
+    cabin3D.syncState({
+      equipped: state.equipped,
+      previewItemId: state.ui.activeTab === 'cabin' ? state.ui.previewItemId : null,
+      skyPreset: state.ui.skyPreset,
+      flightProgress: progress,
+      isFlying: true,
+      activeFlight: flight
+    });
+  }
+}
+
 function render(state) {
   if (isDraggingSlider) return;
 
@@ -197,6 +303,8 @@ function render(state) {
       ${renderDivertConfirmModal(state)}
     </div>
   `;
+
+  sync3DStages(state);
 }
 
 // Event delegation for clicks
@@ -314,9 +422,14 @@ appEl.addEventListener('click', e => {
       store.setTab('cabin');
       break;
 
-    case 'select-category':
-      store.setAtelierCategory(target.dataset.category);
+    case 'select-category': {
+      const cat = target.dataset.category;
+      store.setAtelierCategory(cat);
+      if (cat === 'desk') cabin3D.setCameraPreset('desk');
+      else if (cat === 'galley' || cat === 'bulkhead') cabin3D.setCameraPreset('galley');
+      else cabin3D.setCameraPreset('salon');
       break;
+    }
 
     case 'preview-item':
       store.setPreviewItem(target.dataset.itemId);
@@ -456,4 +569,5 @@ setInterval(() => {
 
 // Subscribe & initial render
 store.subscribe(render);
+store.subscribeTick(updateLiveFlightHUD);
 render(store.state);

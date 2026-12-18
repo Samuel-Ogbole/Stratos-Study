@@ -97,6 +97,7 @@ class Store {
   constructor() {
     this.state = loadPersistedState();
     this.listeners = new Set();
+    this.tickListeners = new Set();
   }
 
   subscribe(fn) {
@@ -104,9 +105,20 @@ class Store {
     return () => this.listeners.delete(fn);
   }
 
+  subscribeTick(fn) {
+    this.tickListeners.add(fn);
+    return () => this.tickListeners.delete(fn);
+  }
+
   emit() {
     this.persist();
     for (const fn of this.listeners) {
+      fn(this.state);
+    }
+  }
+
+  emitTick() {
+    for (const fn of this.tickListeners) {
       fn(this.state);
     }
   }
@@ -258,7 +270,7 @@ class Store {
       this.completeFlight();
       return true;
     }
-    this.emit();
+    this.emitTick();
     return false;
   }
 

@@ -1,0 +1,11 @@
+{
+  "name": "stratos-study",
+  "version": "1.0.0",
+  "description": "STRATOS — Private aviation focus & study timer. Fly scaled routes up to 4 hours, earn Air Miles, and customize your private jet interior.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=12.0.0"
+  }
+}

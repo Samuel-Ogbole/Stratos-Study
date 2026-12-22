@@ -1,0 +1,55 @@
+{
+  "name": "STRATOS — Private Aviation Study",
+  "short_name": "STRATOS",
+  "description": "Fly scaled 3D private jet study routes up to 4 hours, earn Air Miles, and customize your 3D jet cabin interior.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070B14",
+  "theme_color": "#070B14",
+  "categories": ["productivity", "education", "lifestyle"],
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Flight Deck",
+      "short_name": "Fly",
+      "description": "Plan and start a focused study flight",
+      "url": "./?tab=flight-deck",
+      "icons": [{ "src": "./assets/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "3D Cabin Atelier",
+      "short_name": "Cabin",
+      "description": "Customize your 3D private jet interior",
+      "url": "./?tab=cabin",
+      "icons": [{ "src": "./assets/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Pilot Passport",
+      "short_name": "Passport",
+      "description": "View stamps and flight logbook",
+      "url": "./?tab=logbook",
+      "icons": [{ "src": "./assets/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

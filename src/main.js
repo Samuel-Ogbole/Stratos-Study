@@ -1,5 +1,6 @@
 import { store } from './state/store.js';
 import { soundEngine } from './audio/soundEngine.js';
+import { deviceServices } from './mobile/deviceServices.js';
 import { renderFlightDeck, getFlightPhase } from './components/FlightDeck.js';
 import { renderCabinAtelier } from './components/CabinAtelier.js';
 import { renderPassportLogbook } from './components/PassportLogbook.js';
@@ -128,11 +129,18 @@ function renderDivertConfirmModal(state) {
 function renderHeader(state) {
   const tab = state.ui.activeTab;
   const isFlying = Boolean(state.activeFlight);
+  const dev = deviceServices.getStatus();
   const flightChip = isFlying
     ? `<button class="inflight-nav-pill" data-action="nav-tab" data-tab="flight-deck">
          <span class="live-dot"></span>
          <span class="mono">${state.activeFlight.originCode}→${state.activeFlight.destinationCode}</span>
          <span class="mono" data-live="nav-countdown">${formatCountdown(state.activeFlight.totalSeconds - state.activeFlight.elapsedSeconds)}</span>
+       </button>`
+    : '';
+
+  const installBtn = dev.canInstall
+    ? `<button class="install-pill" data-action="install-pwa" title="Install STRATOS as an Android app">
+         <span>⬇ Install</span>
        </button>`
     : '';
 
@@ -160,6 +168,7 @@ function renderHeader(state) {
 
       <div class="nav-right">
         ${flightChip}
+        ${installBtn}
         <button class="miles-pill" data-action="nav-tab" data-tab="cabin" title="Open Jet Cabin Atelier to spend Air Miles">
           <span class="miles-icon">✦</span>
           <span class="mono">${state.airMiles.toLocaleString()}</span>
@@ -167,6 +176,48 @@ function renderHeader(state) {
         </button>
       </div>
     </header>
+  `;
+}
+
+function renderMobileBottomNav(state) {
+  const tab = state.ui.activeTab;
+  const isFlying = Boolean(state.activeFlight);
+
+  return `
+    <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+      <button class="mnav-item ${tab === 'flight-deck' ? 'active' : ''}" data-action="nav-tab" data-tab="flight-deck">
+        <span class="mnav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"></path>
+          </svg>
+          ${isFlying ? '<span class="mnav-live-dot"></span>' : ''}
+        </span>
+        <span class="mnav-label">${isFlying ? 'In Flight' : 'Flight Deck'}</span>
+      </button>
+
+      <button class="mnav-item ${tab === 'cabin' ? 'active' : ''}" data-action="nav-tab" data-tab="cabin">
+        <span class="mnav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 13v-3a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"></path>
+            <path d="M3 13h18v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4z"></path>
+            <path d="M7 19v2M17 19v2"></path>
+          </svg>
+        </span>
+        <span class="mnav-label">3D Cabin</span>
+      </button>
+
+      <button class="mnav-item ${tab === 'logbook' ? 'active' : ''}" data-action="nav-tab" data-tab="logbook">
+        <span class="mnav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="3" width="16" height="18" rx="2.5"></rect>
+            <circle cx="12" cy="10" r="3"></circle>
+            <path d="M8.5 16.5h7"></path>
+          </svg>
+        </span>
+        <span class="mnav-label">Passport</span>
+      </button>
+    </nav>
   `;
 }
 
@@ -299,6 +350,7 @@ function render(state) {
       <main class="app-main">
         ${mainContent}
       </main>
+      ${renderMobileBottomNav(state)}
       ${renderArrivalModal(state)}
       ${renderDivertConfirmModal(state)}
     </div>
@@ -338,14 +390,25 @@ appEl.addEventListener('click', e => {
 
   switch (action) {
     case 'nav-tab':
+      deviceServices.haptic('tap');
       store.setTab(target.dataset.tab);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      break;
+
+    case 'install-pwa':
+      deviceServices.haptic('tap');
+      deviceServices.promptInstall().then(accepted => {
+        if (accepted) showToast('STRATOS installed to your home screen!', 'success');
+      });
       break;
 
     case 'swap-route':
+      deviceServices.haptic('tap');
       store.swapRoute();
       break;
 
     case 'select-destination':
+      deviceServices.haptic('tap');
       store.setRoute(store.state.planner.originCode, target.dataset.code);
       break;
 
@@ -366,6 +429,9 @@ appEl.addEventListener('click', e => {
       const flight = store.startFlight();
       if (flight) {
         lastTickAt = performance.now();
+        deviceServices.haptic('takeoff');
+        deviceServices.acquireWakeLock();
+        deviceServices.requestNotificationPermission();
         soundEngine.playBoardingChime(store.state.ui.audio.chimes);
         soundEngine.syncAudio(store.state.ui.audio);
         showToast(`Flight ${flight.flightNumber} cleared for takeoff!`, 'success');
@@ -409,6 +475,8 @@ appEl.addEventListener('click', e => {
 
     case 'confirm-divert':
       showDivertConfirm = false;
+      deviceServices.haptic('warning');
+      deviceServices.releaseWakeLock();
       store.divertFlight('Pilot initiated emergency diversion');
       soundEngine.syncAudio({ cabinHum: false, rain: false, volume: store.state.ui.audio.volume });
       break;
@@ -444,12 +512,15 @@ appEl.addEventListener('click', e => {
       const res = store.purchaseOrEquipItem(target.dataset.itemId);
       if (res.ok) {
         if (res.action === 'purchased') {
+          deviceServices.haptic('purchase');
           soundEngine.playPurchaseChime(store.state.ui.audio.chimes);
           showToast(`Unlocked & equipped ${res.item.name}!`, 'success');
         } else {
+          deviceServices.haptic('tap');
           showToast(`Equipped ${res.item.name}`, 'info');
         }
       } else {
+        deviceServices.haptic('warning');
         showToast(res.message, 'error');
       }
       break;
@@ -559,13 +630,33 @@ setInterval(() => {
   lastTickAt = now;
 
   if (store.state.activeFlight && !store.state.activeFlight.paused) {
+    const destCode = store.state.activeFlight.destinationCode;
     const completed = store.tickFlight(deltaSec);
     if (completed) {
+      deviceServices.haptic('touchdown');
+      deviceServices.releaseWakeLock();
+      const destCity = getAirportByCode(destCode).city;
+      const earned = store.state.ui.lastArrivalModal?.reward?.total || 0;
+      deviceServices.sendTouchdownNotification(destCity, earned);
       soundEngine.playLandingChime(store.state.ui.audio.chimes);
       soundEngine.syncAudio({ cabinHum: false, rain: false, volume: store.state.ui.audio.volume });
     }
   }
 }, 250);
+
+// Handle Android PWA home-screen shortcut URLs (?tab=cabin | logbook | flight-deck)
+const urlTab = new URLSearchParams(window.location.search).get('tab');
+if (urlTab && ['flight-deck', 'cabin', 'logbook'].includes(urlTab)) {
+  store.state.ui.activeTab = urlTab;
+}
+
+// Register offline Service Worker & refresh header if Android install prompt arrives
+deviceServices.registerServiceWorker();
+deviceServices.onChange(() => {
+  if (!store.state.activeFlight) {
+    render(store.state);
+  }
+});
 
 // Subscribe & initial render
 store.subscribe(render);

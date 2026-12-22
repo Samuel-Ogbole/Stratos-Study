@@ -1353,24 +1353,59 @@ export class Cabin3DController {
 
   _bindEvents() {
     const dom = this.renderer.domElement;
+    this.activePointers = new Map();
+    this.pinchStartDist = null;
+    this.pinchStartZoom = this.targetZoomOffset;
+
+    const getPinchDist = () => {
+      const pts = Array.from(this.activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    };
 
     dom.addEventListener('pointerdown', e => {
-      this.isDragging = true;
-      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       dom.setPointerCapture(e.pointerId);
+
+      if (this.activePointers.size === 1) {
+        this.isDragging = true;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+      } else if (this.activePointers.size === 2) {
+        this.isDragging = false;
+        this.pinchStartDist = getPinchDist();
+        this.pinchStartZoom = this.targetZoomOffset;
+      }
     });
 
     dom.addEventListener('pointermove', e => {
+      if (!this.activePointers.has(e.pointerId)) return;
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.activePointers.size === 2 && this.pinchStartDist) {
+        const curDist = getPinchDist();
+        const delta = this.pinchStartDist - curDist;
+        this.targetZoomOffset = Math.max(-0.65, Math.min(0.6, this.pinchStartZoom + delta * 0.0055));
+        return;
+      }
+
       if (!this.isDragging) return;
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
-      this.targetLookOffsetYaw = Math.max(-0.95, Math.min(0.95, this.targetLookOffsetYaw - dx * 0.0045));
-      this.targetLookOffsetPitch = Math.max(-0.45, Math.min(0.48, this.targetLookOffsetPitch - dy * 0.004));
+      this.targetLookOffsetYaw = Math.max(-0.95, Math.min(0.95, this.targetLookOffsetYaw - dx * 0.005));
+      this.targetLookOffsetPitch = Math.max(-0.45, Math.min(0.48, this.targetLookOffsetPitch - dy * 0.0042));
     });
 
-    const endDrag = () => {
-      this.isDragging = false;
+    const endDrag = e => {
+      this.activePointers.delete(e.pointerId);
+      if (this.activePointers.size < 2) this.pinchStartDist = null;
+      if (this.activePointers.size === 1) {
+        const [rem] = this.activePointers.values();
+        this.lastPointer = { x: rem.x, y: rem.y };
+        this.isDragging = true;
+      } else if (this.activePointers.size === 0) {
+        this.isDragging = false;
+      }
     };
     dom.addEventListener('pointerup', endDrag);
     dom.addEventListener('pointercancel', endDrag);
@@ -1385,6 +1420,12 @@ export class Cabin3DController {
     );
   }
 
+  _effectiveFov(baseFov) {
+    if (!this.container) return baseFov;
+    const aspect = this.container.clientWidth / Math.max(1, this.container.clientHeight);
+    return aspect < 1.15 ? Math.min(72, baseFov + 14) : baseFov;
+  }
+
   setCameraPreset(name) {
     const p = CAMERA_PRESETS[name];
     if (!p) return;
@@ -1394,7 +1435,7 @@ export class Cabin3DController {
     this.targetLookOffsetYaw = 0;
     this.targetLookOffsetPitch = 0;
     this.targetZoomOffset = 0;
-    this.camera.fov = p.fov;
+    this.camera.fov = this._effectiveFov(p.fov);
     this.camera.updateProjectionMatrix();
 
     if (this.container) {
@@ -1415,12 +1456,12 @@ export class Cabin3DController {
       const hud = document.createElement('div');
       hud.className = 'cabin-controls-hud';
       hud.innerHTML = `
-        <span class="globe-hint">Drag to look around cabin • Scroll to zoom</span>
+        <span class="globe-hint">Drag to look • Pinch to zoom</span>
         <div class="cabin-cam-pills">
           <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'salon' ? 'active' : ''}" data-cam="salon">Salon</button>
-          <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'desk' ? 'active' : ''}" data-cam="desk">Study Desk</button>
-          <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'galley' ? 'active' : ''}" data-cam="galley">Galley & Art</button>
-          <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'window' ? 'active' : ''}" data-cam="window">Window Seat</button>
+          <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'desk' ? 'active' : ''}" data-cam="desk">Desk</button>
+          <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'galley' ? 'active' : ''}" data-cam="galley">Galley</button>
+          <button type="button" class="chip-btn cabin-cam-btn ${this.presetName === 'window' ? 'active' : ''}" data-cam="window">Window</button>
         </div>
       `;
       hud.addEventListener('click', e => {
@@ -1454,9 +1495,11 @@ export class Cabin3DController {
 
   _resize() {
     if (!this.container) return;
-    const w = Math.max(320, this.container.clientWidth);
-    const h = Math.max(280, this.container.clientHeight);
+    const w = Math.max(260, this.container.clientWidth);
+    const h = Math.max(240, this.container.clientHeight);
     this.camera.aspect = w / h;
+    const baseFov = (CAMERA_PRESETS[this.presetName] || CAMERA_PRESETS.salon).fov;
+    this.camera.fov = this._effectiveFov(baseFov);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }

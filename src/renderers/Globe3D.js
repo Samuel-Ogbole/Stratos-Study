@@ -441,29 +441,68 @@ export class Globe3DController {
 
   _bindEvents() {
     const dom = this.renderer.domElement;
+    this.activePointers = new Map();
+    this.pinchStartDist = null;
+    this.pinchStartZoom = this.targetDistance;
+
+    const getPinchDist = () => {
+      const pts = Array.from(this.activePointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    };
 
     dom.addEventListener('pointerdown', e => {
-      this.isDragging = true;
-      this.dragMoved = false;
-      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       dom.setPointerCapture(e.pointerId);
+
+      if (this.activePointers.size === 1) {
+        this.isDragging = true;
+        this.dragMoved = false;
+        this.lastPointer = { x: e.clientX, y: e.clientY };
+      } else if (this.activePointers.size === 2) {
+        this.isDragging = false;
+        this.dragMoved = true;
+        this.pinchStartDist = getPinchDist();
+        this.pinchStartZoom = this.targetDistance;
+      }
     });
 
     dom.addEventListener('pointermove', e => {
+      if (!this.activePointers.has(e.pointerId)) return;
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (this.activePointers.size === 2 && this.pinchStartDist) {
+        const curDist = getPinchDist();
+        const delta = this.pinchStartDist - curDist;
+        this.targetDistance = Math.max(1.85, Math.min(4.2, this.pinchStartZoom + delta * 0.0085));
+        return;
+      }
+
       if (!this.isDragging) return;
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
-      if (Math.hypot(dx, dy) > 3) this.dragMoved = true;
+      if (Math.hypot(dx, dy) > 4) this.dragMoved = true;
       this.lastPointer = { x: e.clientX, y: e.clientY };
-      this.targetYaw -= dx * 0.0065;
-      this.targetPitch = Math.max(-1.25, Math.min(1.25, this.targetPitch + dy * 0.0065));
+      this.targetYaw -= dx * 0.0068;
+      this.targetPitch = Math.max(-1.25, Math.min(1.25, this.targetPitch + dy * 0.0068));
     });
 
     const endDrag = e => {
-      if (!this.isDragging) return;
-      this.isDragging = false;
-      if (!this.dragMoved) {
-        this._handlePick(e);
+      const wasSingleTap = this.activePointers.size === 1 && this.isDragging && !this.dragMoved;
+      this.activePointers.delete(e.pointerId);
+
+      if (this.activePointers.size < 2) {
+        this.pinchStartDist = null;
+      }
+      if (this.activePointers.size === 1) {
+        const [rem] = this.activePointers.values();
+        this.lastPointer = { x: rem.x, y: rem.y };
+        this.isDragging = true;
+      } else if (this.activePointers.size === 0) {
+        this.isDragging = false;
+        if (wasSingleTap) {
+          this._handlePick(e);
+        }
       }
     };
     dom.addEventListener('pointerup', endDrag);
@@ -512,8 +551,8 @@ export class Globe3DController {
       const hud = document.createElement('div');
       hud.className = 'globe-controls-hud';
       hud.innerHTML = `
-        <span class="globe-hint">Drag to spin globe • Scroll to zoom • Click any hub</span>
-        <button type="button" class="chip-btn globe-recenter-btn">⌖ Center Route</button>
+        <span class="globe-hint">Drag to spin • Pinch/scroll to zoom</span>
+        <button type="button" class="chip-btn globe-recenter-btn">⌖ Center</button>
       `;
       hud.querySelector('.globe-recenter-btn').addEventListener('click', () => this.focusCurrentRoute());
       hostEl.appendChild(hud);
@@ -560,9 +599,12 @@ export class Globe3DController {
 
   _resize() {
     if (!this.container) return;
-    const w = Math.max(320, this.container.clientWidth);
-    const h = Math.max(280, this.container.clientHeight);
-    this.camera.aspect = w / h;
+    const w = Math.max(260, this.container.clientWidth);
+    const h = Math.max(240, this.container.clientHeight);
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    // Slightly wider vertical FOV on narrow portrait phone screens so the globe stays generous
+    this.camera.fov = aspect < 1.05 ? 49 : 42;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
